@@ -384,46 +384,122 @@ function sfxMode(){
   });
 }
 
-/* --- 朗读 --- */
-var voiceZh = null, voiceEn = null, speakCount = 0, speechOK = ('speechSynthesis' in window);
+/* 朗读时压低音效音量：手机上 WebAudio 与语音会抢同一个音频会话，
+   同时播放容易把刚开口的朗读掐掉，所以朗读期间让音效让路。 */
+function duckAudio(on){
+  if(!sndMaster) return;
+  try{ sndMaster.gain.value = on ? 0.20 : 0.85; }catch(e){}
+}
+
+/* --- 朗读（含手机 / 微信 WebView 兼容处理） --- */
+var speechOK = false;
+try{ speechOK = !!(window.speechSynthesis && window.SpeechSynthesisUtterance); }catch(e){ speechOK = false; }
+var voiceZh = null, voiceEn = null;
+var tts = { voices:0, unlocked:false, pending:0, hits:0, started:0, lastText:'', lastLang:'', lastErr:'', fails:0, token:0 };
+var TTS_DBG = /[?&](dbg|ttsdebug)(=|\b)/.test(location.search);
+
 function loadVoices(){
   if(!speechOK) return;
   var vs;
-  try{ vs = speechSynthesis.getVoices() || []; }catch(e){ return; }
+  try{ vs = window.speechSynthesis.getVoices() || []; }catch(e){ return; }
+  tts.voices = vs.length;
   for(var i=0;i<vs.length;i++){
-    var v = vs[i], lg = (v.lang||'').toLowerCase();
+    var v = vs[i], lg = (v.lang||'').replace(/_/g,'-').toLowerCase();
     if(!voiceZh && lg.indexOf('zh') === 0) voiceZh = v;
     if(!voiceEn && lg.indexOf('en') === 0) voiceEn = v;
   }
 }
 if(speechOK){
   loadVoices();
-  try{ speechSynthesis.addEventListener('voiceschanged', loadVoices); }catch(e){}
+  try{ window.speechSynthesis.addEventListener('voiceschanged', loadVoices); }catch(e){}
+  /* 部分安卓浏览器不派发 voiceschanged，补两次延时加载 */
+  setTimeout(loadVoices, 400);
+  setTimeout(loadVoices, 1600);
 }
+
+/* 解锁语音引擎：必须在用户手势里调用一次（iOS / 微信 WKWebView 的硬性要求） */
+function speechUnlock(){
+  if(!speechOK || tts.unlocked) return;
+  tts.unlocked = true;
+  try{
+    var syn = window.speechSynthesis;
+    if(syn.paused) syn.resume();
+    var u = new SpeechSynthesisUtterance(' ');
+    u.lang = 'zh-CN'; u.volume = 0; u.rate = 1;
+    syn.speak(u);
+    setTimeout(function(){ try{ syn.resume(); }catch(e){} }, 90);
+  }catch(e){ tts.lastErr = 'unlock:' + (e && e.message); }
+}
+
+/* 真正入队；retry=1 时带看门狗，被浏览器静默丢弃就取消队列重来一次 */
+function utter(text, lang, withVoice, retry){
+  var syn = window.speechSynthesis;
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = lang;
+  var v = withVoice ? ((lang.indexOf('zh') === 0) ? voiceZh : voiceEn) : null;
+  if(v) u.voice = v;
+  u.rate = (lang.indexOf('zh') === 0) ? 0.95 : 0.85;
+  u.pitch = 1.04;
+  u.volume = 1;
+  var started = false, t0 = Date.now();
+  tts.pending++;
+  u.onstart = function(){ started = true; tts.started++; };
+  u.onend = function(){ tts.pending = Math.max(0, tts.pending - 1); if(tts.pending <= 0) duckAudio(false); };
+  u.onerror = function(ev){
+    tts.pending = Math.max(0, tts.pending - 1);
+    if(tts.pending <= 0) duckAudio(false);
+    tts.lastErr = 'tts:' + ((ev && ev.error) || 'error');
+  };
+  try{ syn.speak(u); }
+  catch(e){ tts.pending = Math.max(0, tts.pending - 1); tts.lastErr = 'queue:' + (e && e.message); }
+  if(!retry) return;
+  setTimeout(function(){
+    if(started) return;
+    // 队列里还有别的话在说时不算失败；但超过 4s 仍未开始，视为卡死
+    if(syn.speaking && Date.now() - t0 < 4000) return;
+    tts.fails++;
+    try{ syn.cancel(); }catch(e){}
+    tts.pending = 0;
+    duckAudio(false);
+    setTimeout(function(){ utter(text, lang, false, false); }, 70);
+  }, 1000);
+}
+
 function speak(text, lang){
   if(!sndOn || !text || !speechOK) return;
+  tts.lastText = text; tts.lastLang = lang;
   try{
-    if(speakCount >= 2){ speechSynthesis.cancel(); speakCount = 0; }
-    var u = new SpeechSynthesisUtterance(text);
-    u.lang = lang;
-    var v = (lang.indexOf('zh') === 0) ? voiceZh : voiceEn;
-    if(v) u.voice = v;
-    u.rate = (lang.indexOf('zh') === 0) ? 0.92 : 0.82;
-    u.pitch = 1.04;
-    u.volume = 1;
-    speakCount++;
-    u.onend = u.onerror = function(){ speakCount = Math.max(0, speakCount - 1); };
-    speechSynthesis.speak(u);
-  }catch(e){}
+    var syn = window.speechSynthesis;
+    if(!tts.unlocked){ tts.unlocked = true; }        // 手势外首次调用也尝试一次
+    if(syn.paused) syn.resume();
+    if(tts.pending >= 3){ syn.cancel(); tts.pending = 0; }
+    duckAudio(true);
+    var tk = ++tts.token;                            // 兜底：3s 后无论如何恢复音效音量
+    setTimeout(function(){ if(tk === tts.token && tts.pending <= 0) duckAudio(false); }, 3000);
+    utter(text, lang, true, true);
+  }catch(e){ tts.lastErr = 'speak:' + (e && e.message); }
 }
-function speechUnlock(){
-  if(!speechOK) return;
-  try{
-    var u = new SpeechSynthesisUtterance(' ');
-    u.volume = 0; u.rate = 2;
-    speechSynthesis.speak(u);
-  }catch(e){}
+
+/* 诊断浮层：链接后加 ?dbg 即可在手机上查看朗读状态 */
+function ttsDebugPanel(){
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;max-width:92vw;padding:8px 10px;' +
+    'border-radius:10px;background:rgba(4,18,32,.88);color:#9ff0c8;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;' +
+    'white-space:pre-wrap;pointer-events:none';
+  document.body.appendChild(box);
+  setInterval(function(){
+    var syn = window.speechSynthesis || {};
+    box.textContent =
+      'speechOK ' + speechOK + '   voices ' + tts.voices + '\n' +
+      'zh ' + (voiceZh ? voiceZh.name + ' / ' + voiceZh.lang : '—') + '\n' +
+      'en ' + (voiceEn ? voiceEn.name + ' / ' + voiceEn.lang : '—') + '\n' +
+      'unlocked ' + tts.unlocked + '  hits ' + tts.hits + '  started ' + tts.started + '  fails ' + tts.fails + '\n' +
+      'pending ' + tts.pending + '  speaking ' + (!!syn.speaking) + '  paused ' + (!!syn.paused) + '\n' +
+      'last ' + (tts.lastText || '—') + ' [' + (tts.lastLang || '') + ']\n' +
+      'err ' + (tts.lastErr || '—');
+  }, 500);
 }
+if(TTS_DBG) ttsDebugPanel();
 
 /* =========================================================
    2. 状态
@@ -1054,8 +1130,11 @@ function update(dt, now){
     var age = now - s.t0;
     if(age > 316 && !s.hit){
       s.hit = true;
+      tts.hits++;
       sfxSplash();
-      speak(s.say, s.mode === 0 ? 'en-US' : 'zh-CN');
+      // 稍等水花音效放完再开口，避免手机上两者抢音频会话导致朗读被吞
+      var _say = s.say, _lang = (s.mode === 0 ? 'en-US' : 'zh-CN');
+      setTimeout(function(){ speak(_say, _lang); }, 200);
     }
     if(age > state.life) state.shots.splice(i,1);
   }
@@ -1134,6 +1213,22 @@ window.addEventListener('pointerup', stopFire);
 window.addEventListener('pointercancel', stopFire);
 window.addEventListener('blur', stopFire);
 
+/* 手机上任何一次触摸都立即解锁音频与语音引擎（必须发生在手势内） */
+(function(){
+  var evs = ['pointerdown','touchstart','touchend','click','keydown'];
+  function onGesture(){
+    if(!AC) audioInit();
+    speechUnlock();
+    if(tts.unlocked && speechOK){ try{ if(speechSynthesis.paused) speechSynthesis.resume(); }catch(e){} }
+  }
+  for(var i=0;i<evs.length;i++){
+    document.addEventListener(evs[i], onGesture, {passive:true, capture:true});
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && speechOK){ try{ speechSynthesis.resume(); }catch(e){} }
+  });
+})();
+
 // 画布：点开关换模式；点其它地方也能滋水
 cvs.addEventListener('pointerdown', function(e){
   if(!AC){ audioInit(); speechUnlock(); }
@@ -1178,7 +1273,7 @@ sndBtn.addEventListener('click', function(){
   sndOn = !sndOn;
   sndBtn.textContent = sndOn ? '🔊' : '🔇';
   sndBtn.classList.toggle('off', !sndOn);
-  if(!sndOn && speechOK){ try{ speechSynthesis.cancel(); speakCount = 0; }catch(e){} }
+  if(!sndOn && speechOK){ try{ speechSynthesis.cancel(); tts.pending = 0; }catch(e){} }
   else if(sndOn){ audioInit(); sfxMode(); }
 });
 
