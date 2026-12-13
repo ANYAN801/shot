@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<!-- 微信内置浏览器没有语音合成接口，改用在线发音接口；该接口会拒绝带 Referer 的请求 -->
+<meta name="referrer" content="no-referrer">
+<!-- 在线发音兜底用到的两个域名，提前建连省掉首次延迟 -->
+<link rel="preconnect" href="https://fanyi.baidu.com" crossorigin>
+<link rel="preconnect" href="https://dict.youdao.com" crossorigin>
 <title>智能水枪 · 水球打单词</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -466,8 +471,9 @@ function utter(text, lang, withVoice, retry){
 }
 
 function speak(text, lang){
-  if(!sndOn || !text || !speechOK) return;
+  if(!sndOn || !text) return;
   tts.lastText = text; tts.lastLang = lang;
+  if(!speechOK){ netSpeak(text, lang); return; }   // 微信等无语音接口：走在线发音
   try{
     var syn = window.speechSynthesis;
     if(!tts.unlocked){ tts.unlocked = true; }        // 手势外首次调用也尝试一次
@@ -497,6 +503,7 @@ function ttsDebugPanel(){
       'pending ' + tts.pending + '  speaking ' + (!!syn.speaking) + '  paused ' + (!!syn.paused) + '\n' +
       'last ' + (tts.lastText || '—') + ' [' + (tts.lastLang || '') + ']\n' +
       'err ' + (tts.lastErr || '—') + '\n' +
+      'net ok ' + net.ok + '  fails ' + net.fails + '  playing ' + net.playing + '  q ' + net.queue.length + '\n' +
       'ua ' + (navigator.userAgent || '').slice(0, 48);
   }, 500);
 }
@@ -523,13 +530,102 @@ function showTip(msg){
 }
 function ttsTip(){
   if(!speechOK){
-    var ua = navigator.userAgent || '';
-    if(/MicroMessenger/i.test(ua))         showTip('微信内置浏览器不支持朗读，请点右上角「···」→「在浏览器打开」');
-    else if(/QQ\//i.test(ua))              showTip('QQ 内置浏览器不支持朗读，请在浏览器中打开本页');
-    else                                   showTip('当前浏览器不支持语音朗读，换用 Chrome / Safari 打开即可');
+    // 微信 / QQ 内置浏览器没有语音合成，走在线发音兜底；真的失败时再提示（见 netFailJob）
     return;
   }
   setTimeout(function(){ if(!tts.voices) showTip('手机里还没有可用的中文语音，朗读可能没有声音'); }, 1500);
+}
+
+/* --- 在线发音兜底（给微信 / QQ 这类没有 speechSynthesis 的内置浏览器用） ---
+   接口：百度翻译 gettts（中英文）、有道 dictvoice（英/中）
+   注意：百度接口会拒绝带 Referer 的请求，所以页面已设 referrer=no-referrer，audio 元素也单独设一次。 */
+var net = { el:null, cur:null, queue:[], playing:false, ok:0, fails:0, unlocked:false };
+var NET_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAIA+AAABAAgAZGF0YQAAAAA=';
+
+function netInit(){
+  if(net.el) return;
+  try{
+    var a = document.createElement('audio');
+    a.preload = 'auto';
+    a.setAttribute('playsinline','');
+    a.setAttribute('webkit-playsinline','');
+    a.setAttribute('referrerpolicy','no-referrer');
+    try{ a.referrerPolicy = 'no-referrer'; }catch(e){}
+    a.addEventListener('ended', netDone);
+    a.addEventListener('error', netErr);
+    document.body.appendChild(a);          // 部分 WebView 只播放已插入文档的 audio
+    net.el = a;
+  }catch(e){ net.el = null; }
+}
+
+function netUrls(text, lang){
+  var zh = lang.indexOf('zh') === 0;
+  var t = zh ? text : text.toLowerCase();
+  var e = encodeURIComponent(t);
+  if(zh){
+    return ['https://fanyi.baidu.com/gettts?lan=zh&spd=4&source=web&text=' + e,
+            'https://dict.youdao.com/dictvoice?audio=' + e + '&le=zh'];
+  }
+  return ['https://dict.youdao.com/dictvoice?type=2&audio=' + e,
+          'https://fanyi.baidu.com/gettts?lan=en&spd=4&source=web&text=' + e];
+}
+
+function netUnlock(){
+  if(net.unlocked || net.playing) return;
+  netInit(); if(!net.el) return;
+  net.unlocked = true;
+  try{ net.el.src = NET_SILENT; var p = net.el.play(); if(p && p.catch) p.catch(function(){}); }catch(e){}
+}
+
+function netSpeak(text, lang){
+  if(!sndOn || !text) return;
+  netInit(); if(!net.el) return;
+  var job = { text:text, lang:lang, i:0, urls:netUrls(text, lang) };
+  if(net.playing){                        // 正在读：最多排 2 条，超出时丢最早的，避免越掉越远
+    if(net.queue.length > 1) net.queue.shift();
+    net.queue.push(job);
+    return;
+  }
+  netPlay(job);
+}
+
+function netPlay(job){
+  var a = net.el;
+  if(!a || !job) return;
+  if(job.i >= job.urls.length){ netFailJob(); return; }
+  net.cur = job; net.playing = true;
+  duckAudio(true);
+  try{ a.src = job.urls[job.i]; }catch(e){ job.i++; netPlay(job); return; }
+  var p = null;
+  try{ p = a.play(); }catch(e){}
+  if(p && p.catch){
+    p.catch(function(err){
+      if(err && err.name === 'NotAllowedError') tts.lastErr = 'net:需要先触摸屏幕';
+    });
+  }
+}
+
+function netDone(){
+  if(!net.playing) return;                 // 解锁用的静音片段结束，忽略
+  net.playing = false; net.ok++;
+  duckAudio(false);
+  var nx = net.queue.shift();
+  if(nx) netPlay(nx);
+}
+
+function netFailJob(){
+  net.playing = false; net.fails++; tts.lastErr = 'net:加载失败';
+  duckAudio(false);
+  if(net.fails === 1) showTip('朗读需要联网，请检查手机网络后再试');
+  var nx = net.queue.shift();
+  if(nx) netPlay(nx);
+}
+
+function netErr(){
+  if(!net.playing) return;                 // 解锁静音片段的错误不算失败
+  var job = net.cur;
+  if(job && job.i < job.urls.length - 1){ job.i++; netPlay(job); return; }
+  netFailJob();
 }
 
 /* =========================================================
@@ -1251,6 +1347,7 @@ window.addEventListener('blur', stopFire);
   function onGesture(){
     if(!AC) audioInit();
     speechUnlock();
+    if(!speechOK) netUnlock();                       // 微信里先用一段静音打开音频通道
     if(tts.unlocked && speechOK){ try{ if(speechSynthesis.paused) speechSynthesis.resume(); }catch(e){} }
   }
   for(var i=0;i<evs.length;i++){
