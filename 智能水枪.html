@@ -496,10 +496,41 @@ function ttsDebugPanel(){
       'unlocked ' + tts.unlocked + '  hits ' + tts.hits + '  started ' + tts.started + '  fails ' + tts.fails + '\n' +
       'pending ' + tts.pending + '  speaking ' + (!!syn.speaking) + '  paused ' + (!!syn.paused) + '\n' +
       'last ' + (tts.lastText || '—') + ' [' + (tts.lastLang || '') + ']\n' +
-      'err ' + (tts.lastErr || '—');
+      'err ' + (tts.lastErr || '—') + '\n' +
+      'ua ' + (navigator.userAgent || '').slice(0, 48);
   }, 500);
 }
 if(TTS_DBG) ttsDebugPanel();
+
+/* 不支持朗读时的轻提示（不打断操作，6.5s 自动消失） */
+var tipShown = false;
+function showTip(msg){
+  if(tipShown || document.getElementById('ttsTip')) return;
+  tipShown = true;
+  var d = document.createElement('div');
+  d.id = 'ttsTip';
+  d.textContent = msg;
+  d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);' +
+    'bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:60;max-width:88vw;padding:11px 18px;' +
+    'border-radius:999px;background:rgba(12,32,52,.92);color:#fff;' +
+    'font:700 13px/1.45 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;' +
+    'box-shadow:0 10px 26px rgba(0,0,0,.3);text-align:center';
+  document.body.appendChild(d);
+  setTimeout(function(){
+    d.style.transition = 'opacity .45s'; d.style.opacity = '0';
+    setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 520);
+  }, 6500);
+}
+function ttsTip(){
+  if(!speechOK){
+    var ua = navigator.userAgent || '';
+    if(/MicroMessenger/i.test(ua))         showTip('微信内置浏览器不支持朗读，请点右上角「···」→「在浏览器打开」');
+    else if(/QQ\//i.test(ua))              showTip('QQ 内置浏览器不支持朗读，请在浏览器中打开本页');
+    else                                   showTip('当前浏览器不支持语音朗读，换用 Chrome / Safari 打开即可');
+    return;
+  }
+  setTimeout(function(){ if(!tts.voices) showTip('手机里还没有可用的中文语音，朗读可能没有声音'); }, 1500);
+}
 
 /* =========================================================
    2. 状态
@@ -1192,6 +1223,7 @@ var fireBtn = document.getElementById('fire');
 function startFire(e){
   if(e) e.preventDefault();
   if(!AC){ audioInit(); speechUnlock(); }
+  if(!state.tipDone){ state.tipDone = true; ttsTip(); }
   var was = state.firing;
   state.firing = true;
   state.started = true;
