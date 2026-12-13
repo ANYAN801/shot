@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>智能水枪 · 水球打单词</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overflow:hidden;background:#e6eff6}
+  body{
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB","Noto Sans SC",system-ui,-apple-system,sans-serif;
+    color:#0d2a44;user-select:none;-webkit-user-select:none;overscroll-behavior:none;
+  }
+  #stage{position:fixed;inset:0;overflow:hidden}
+  #scene{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}
+
+  .ui{
+    position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;
+    pointer-events:none;
+    padding:calc(env(safe-area-inset-top,0px) + 12px) calc(env(safe-area-inset-right,0px) + 18px)
+            calc(env(safe-area-inset-bottom,0px) + 16px) calc(env(safe-area-inset-left,0px) + 18px);
+  }
+  .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .brand{
+    display:flex;align-items:center;gap:.5em;
+    font-size:clamp(15px,2.1vmin,26px);font-weight:800;letter-spacing:.04em;
+    color:#0b4f8a;background:rgba(255,255,255,.82);
+    border:1px solid rgba(255,255,255,.9);
+    box-shadow:0 6px 18px rgba(21,72,120,.13);
+    padding:.5em .95em;border-radius:999px;
+  }
+  .brand .dot{width:.62em;height:.62em;border-radius:50%;background:linear-gradient(140deg,#4fd6ff,#1c8fe0);box-shadow:0 0 0 .22em rgba(79,214,255,.25)}
+
+  .modes{display:flex;gap:.55em;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+  .mode{
+    display:flex;align-items:center;gap:.5em;
+    font-family:inherit;font-size:clamp(16px,2.5vmin,32px);line-height:1;
+    padding:.62em 1.05em;border-radius:999px;cursor:pointer;
+    color:#12578f;background:rgba(255,255,255,.88);
+    border:2px solid rgba(255,255,255,.95);
+    box-shadow:0 8px 20px rgba(21,72,120,.14);
+    transition:transform .16s ease, background .2s ease, color .2s ease, box-shadow .2s ease;
+    white-space:nowrap;
+  }
+  .mode b{font-weight:900;letter-spacing:.02em}
+  .mode i{font-style:normal;font-weight:700;opacity:.75;font-size:.86em}
+  .mode:active{transform:scale(.96)}
+  .mode.is-on{
+    color:#fff;
+    background:linear-gradient(150deg,#4fd6ff,#1b7fe0 65%,#1668bd);
+    border-color:rgba(255,255,255,.7);
+    box-shadow:0 10px 26px rgba(23,116,190,.42), inset 0 1px 0 rgba(255,255,255,.6);
+    transform:translateY(-1px);
+  }
+  .mode.is-on i{opacity:.9}
+
+  .snd{
+    pointer-events:auto;cursor:pointer;font-family:inherit;
+    width:clamp(38px,6.4vmin,58px);height:clamp(38px,6.4vmin,58px);
+    border-radius:50%;border:1px solid rgba(255,255,255,.92);
+    background:rgba(255,255,255,.86);color:#12578f;
+    display:flex;align-items:center;justify-content:center;
+    font-size:clamp(17px,2.8vmin,26px);line-height:1;
+    box-shadow:0 6px 16px rgba(21,72,120,.14);
+    transition:transform .15s ease, background .2s ease;
+  }
+  .snd:active{transform:scale(.94)}
+  .snd.off{background:rgba(226,236,244,.9);color:#8aa4b8}
+  .right{display:flex;align-items:center;gap:.6em}
+  @media (max-aspect-ratio: 3/4){
+    .right{position:absolute;right:18px;top:calc(env(safe-area-inset-top,0px) + 12px)}
+  }
+
+  .hint{
+    font-size:clamp(11px,1.5vmin,17px);font-weight:600;color:#2f6f9e;
+    background:rgba(255,255,255,.7);padding:.5em .9em;border-radius:999px;
+    box-shadow:0 4px 12px rgba(21,72,120,.1);max-width:34vw;text-align:right;
+  }
+
+  .bottom{display:flex;justify-content:center;align-items:flex-end}
+  #fire{
+    pointer-events:auto;cursor:pointer;font-family:inherit;border:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.12em;
+    width:clamp(190px,26vmin,420px);height:clamp(66px,10.4vmin,132px);
+    border-radius:999px;color:#fff;
+    background:linear-gradient(165deg,#ffb057,#ff7a2f 55%,#ef5b12);
+    box-shadow:0 16px 34px rgba(226,86,20,.38), inset 0 2px 0 rgba(255,255,255,.55), inset 0 -6px 14px rgba(160,50,0,.28);
+    transition:transform .1s ease, box-shadow .16s ease, filter .16s ease;
+    touch-action:none;
+  }
+  #fire .l1{font-size:clamp(20px,3.5vmin,46px);font-weight:900;letter-spacing:.16em;text-indent:.16em;line-height:1.1}
+  #fire .l2{font-size:clamp(10px,1.45vmin,17px);font-weight:700;opacity:.92;letter-spacing:.06em}
+  #fire:active,#fire.pressed{
+    transform:translateY(3px) scale(.985);filter:brightness(1.06);
+    box-shadow:0 8px 18px rgba(226,86,20,.34), inset 0 2px 0 rgba(255,255,255,.5), inset 0 -2px 10px rgba(160,50,0,.3);
+  }
+
+  @media (max-aspect-ratio: 3/4){
+    .top{flex-direction:column;align-items:center;gap:8px}
+    .brand{order:1}
+    .modes{order:2}
+    .snd{
+    pointer-events:auto;cursor:pointer;font-family:inherit;
+    width:clamp(38px,6.4vmin,58px);height:clamp(38px,6.4vmin,58px);
+    border-radius:50%;border:1px solid rgba(255,255,255,.92);
+    background:rgba(255,255,255,.86);color:#12578f;
+    display:flex;align-items:center;justify-content:center;
+    font-size:clamp(17px,2.8vmin,26px);line-height:1;
+    box-shadow:0 6px 16px rgba(21,72,120,.14);
+    transition:transform .15s ease, background .2s ease;
+  }
+  .snd:active{transform:scale(.94)}
+  .snd.off{background:rgba(226,236,244,.9);color:#8aa4b8}
+  .right{display:flex;align-items:center;gap:.6em}
+  @media (max-aspect-ratio: 3/4){
+    .right{position:absolute;right:18px;top:calc(env(safe-area-inset-top,0px) + 12px)}
+  }
+
+  .hint{display:none}
+    .bottom{padding-bottom:2px}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="scene"></canvas>
+  <div class="ui">
+    <div class="top">
+      <div class="brand"><span class="dot"></span>智能水枪</div>
+      <div class="modes" id="modes">
+        <button class="mode is-on" data-mode="0"><b>ABC</b><i>英文</i></button>
+        <button class="mode" data-mode="1"><b>汉</b><i>汉字</i></button>
+        <button class="mode" data-mode="2"><b>ā</b><i>拼音</i></button>
+      </div>
+      <div class="right">
+        <div class="hint">点枪上旋钮换模式 · 点橙色按钮发射</div>
+        <button id="snd" class="snd" aria-label="开关声音">🔊</button>
+      </div>
+    </div>
+    <div class="bottom">
+      <button id="fire"><span class="l1">启动</span><span class="l2">按住不放 · 连续发射</span></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* =========================================================
+   0. 基础工具
+   ========================================================= */
+var cvs = document.getElementById('scene');
+var ctx = cvs.getContext('2d', {alpha:false});
+var W=800, H=600, CX=400, CY=300, F=600, DPR=1, AK=1, SHORT=false;
+
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function easeOut(t){ return 1-(1-t)*(1-t); }
+function easeOutCubic(t){ return 1-Math.pow(1-t,3); }
+function rand(a,b){ return a+Math.random()*(b-a); }
+
+function rotX(p,a){ var c=Math.cos(a),s=Math.sin(a); return [p[0], p[1]*c-p[2]*s, p[1]*s+p[2]*c]; }
+function rotY(p,a){ var c=Math.cos(a),s=Math.sin(a); return [p[0]*c+p[2]*s, p[1], -p[0]*s+p[2]*c]; }
+function rotZ(p,a){ var c=Math.cos(a),s=Math.sin(a); return [p[0]*c-p[1]*s, p[0]*s+p[1]*c, p[2]]; }
+
+/* =========================================================
+   1. 词库
+   ========================================================= */
+var WORDS = [
+  {en:'DOG', han:'狗', pin:'gǒu'}, {en:'CAT', han:'猫', pin:'māo'}, {en:'PIG', han:'猪', pin:'zhū'}, {en:'COW', han:'牛', pin:'niú'},
+  {en:'HORSE', han:'马', pin:'mǎ'}, {en:'SHEEP', han:'羊', pin:'yáng'}, {en:'MOUSE', han:'鼠', pin:'shǔ'}, {en:'TIGER', han:'虎', pin:'hǔ'},
+  {en:'LION', han:'狮', pin:'shī'}, {en:'BEAR', han:'熊', pin:'xióng'}, {en:'WOLF', han:'狼', pin:'láng'}, {en:'DEER', han:'鹿', pin:'lù'},
+  {en:'MONKEY', han:'猴', pin:'hóu'}, {en:'ELEPHANT', han:'象', pin:'xiàng'}, {en:'PANDA', han:'熊猫', pin:'xióng māo'}, {en:'CAMEL', han:'骆驼', pin:'luò tuo'},
+  {en:'SNAKE', han:'蛇', pin:'shé'}, {en:'FISH', han:'鱼', pin:'yú'}, {en:'BIRD', han:'鸟', pin:'niǎo'}, {en:'DUCK', han:'鸭', pin:'yā'},
+  {en:'CHICKEN', han:'鸡', pin:'jī'}, {en:'GOOSE', han:'鹅', pin:'é'}, {en:'EAGLE', han:'鹰', pin:'yīng'}, {en:'BEE', han:'蜜蜂', pin:'mì fēng'},
+  {en:'ANT', han:'蚂蚁', pin:'mǎ yǐ'}, {en:'BUTTERFLY', han:'蝴蝶', pin:'hú dié'}, {en:'SPIDER', han:'蜘蛛', pin:'zhī zhū'}, {en:'WORM', han:'虫', pin:'chóng'},
+  {en:'CRAB', han:'蟹', pin:'xiè'}, {en:'SHRIMP', han:'虾', pin:'xiā'}, {en:'TURTLE', han:'龟', pin:'guī'}, {en:'WHALE', han:'鲸', pin:'jīng'},
+  {en:'DOLPHIN', han:'豚', pin:'tún'}, {en:'DRAGON', han:'龙', pin:'lóng'}, {en:'DONKEY', han:'驴', pin:'lǘ'}, {en:'DOVE', han:'鸽', pin:'gē'},
+  {en:'PEACOCK', han:'孔雀', pin:'kǒng què'}, {en:'PARROT', han:'鹦鹉', pin:'yīng wǔ'}, {en:'PENGUIN', han:'企鹅', pin:'qǐ é'}, {en:'RHINO', han:'犀牛', pin:'xī niú'},
+  {en:'LEOPARD', han:'豹', pin:'bào'}, {en:'BAT', han:'蝙蝠', pin:'biān fú'}, {en:'DINOSAUR', han:'恐龙', pin:'kǒng lóng'}, {en:'INSECT', han:'昆虫', pin:'kūn chóng'},
+  {en:'CALF', han:'犊', pin:'dú'}, {en:'FOAL', han:'驹', pin:'jū'}, {en:'CHICK', han:'雏', pin:'chú'}, {en:'PUPPY', han:'犬', pin:'quǎn'},
+  {en:'BEAST', han:'兽', pin:'shòu'}, {en:'RICE', han:'米', pin:'mǐ'}, {en:'NOODLE', han:'面', pin:'miàn'}, {en:'BREAD', han:'面包', pin:'miàn bāo'},
+  {en:'EGG', han:'蛋', pin:'dàn'}, {en:'MEAT', han:'肉', pin:'ròu'}, {en:'SOUP', han:'汤', pin:'tāng'}, {en:'SUGAR', han:'糖', pin:'táng'},
+  {en:'OIL', han:'油', pin:'yóu'}, {en:'TEA', han:'茶', pin:'chá'}, {en:'MILK', han:'奶', pin:'nǎi'}, {en:'WATER', han:'水', pin:'shuǐ'},
+  {en:'CANDY', han:'糖果', pin:'táng guǒ'}, {en:'CAKE', han:'糕', pin:'gāo'}, {en:'COOKIE', han:'饼', pin:'bǐng'}, {en:'ICE CREAM', han:'冰淇淋', pin:'bīng qí lín'},
+  {en:'CHOCOLATE', han:'巧克力', pin:'qiǎo kè lì'}, {en:'HAMBURGER', han:'汉堡', pin:'hàn bǎo'}, {en:'SANDWICH', han:'三明治', pin:'sān míng zhì'}, {en:'DUMPLING', han:'饺', pin:'jiǎo'},
+  {en:'BUN', han:'馍', pin:'mó'}, {en:'PORRIDGE', han:'粥', pin:'zhōu'}, {en:'VEGETABLE', han:'菜', pin:'cài'}, {en:'APPLE', han:'苹果', pin:'píng guǒ'},
+  {en:'BANANA', han:'香蕉', pin:'xiāng jiāo'}, {en:'ORANGE', han:'橙', pin:'chéng'}, {en:'PEAR', han:'梨', pin:'lí'}, {en:'PEACH', han:'桃', pin:'táo'},
+  {en:'GRAPE', han:'葡萄', pin:'pú tao'}, {en:'STRAWBERRY', han:'莓', pin:'méi'}, {en:'CHERRY', han:'樱', pin:'yīng'}, {en:'LEMON', han:'柠檬', pin:'níng méng'},
+  {en:'MANGO', han:'芒', pin:'máng'}, {en:'PINEAPPLE', han:'菠萝', pin:'bō luó'}, {en:'POTATO', han:'薯', pin:'shǔ'}, {en:'CARROT', han:'萝卜', pin:'luó bo'},
+  {en:'ONION', han:'葱', pin:'cōng'}, {en:'GARLIC', han:'蒜', pin:'suàn'}, {en:'PEPPER', han:'椒', pin:'jiāo'}, {en:'MUSHROOM', han:'菇', pin:'gū'},
+  {en:'CORN', han:'玉米', pin:'yù mǐ'}, {en:'WHEAT', han:'麦', pin:'mài'}, {en:'HONEY', han:'蜂蜜', pin:'fēng mì'}, {en:'BUTTER', han:'酪', pin:'lào'},
+  {en:'CHEESE', han:'奶酪', pin:'nǎi lào'}, {en:'SAUSAGE', han:'肠', pin:'cháng'}, {en:'BACON', han:'培根', pin:'péi gēn'}, {en:'STEAK', han:'排', pin:'pái'},
+  {en:'SALAD', han:'沙拉', pin:'shā lā'}, {en:'PUDDING', han:'布丁', pin:'bù dīng'}, {en:'BISCUIT', han:'饼干', pin:'bǐng gān'}, {en:'VINEGAR', han:'醋', pin:'cù'},
+  {en:'SEAFOOD', han:'海鲜', pin:'hǎi xiān'}, {en:'SNACK', han:'零食', pin:'líng shí'}, {en:'BREAKFAST', han:'早餐', pin:'zǎo cān'}, {en:'LUNCH', han:'午餐', pin:'wǔ cān'},
+  {en:'RED', han:'红', pin:'hóng'}, {en:'YELLOW', han:'黄', pin:'huáng'}, {en:'GREEN', han:'绿', pin:'lǜ'}, {en:'BLUE', han:'蓝', pin:'lán'},
+  {en:'PURPLE', han:'紫', pin:'zǐ'}, {en:'WHITE', han:'白', pin:'bái'}, {en:'GRAY', han:'灰', pin:'huī'}, {en:'BROWN', han:'棕', pin:'zōng'},
+  {en:'PINK', han:'粉', pin:'fěn'}, {en:'GOLD', han:'金', pin:'jīn'}, {en:'COLOR', han:'色', pin:'sè'}, {en:'BRIGHT', han:'亮', pin:'liàng'},
+  {en:'DARK', han:'暗', pin:'àn'}, {en:'PALE', han:'浅', pin:'qiǎn'}, {en:'DEEP', han:'深', pin:'shēn'}, {en:'ONE', han:'一', pin:'yī'},
+  {en:'TWO', han:'二', pin:'èr'}, {en:'THREE', han:'三', pin:'sān'}, {en:'FOUR', han:'四', pin:'sì'}, {en:'FIVE', han:'五', pin:'wǔ'},
+  {en:'SIX', han:'六', pin:'liù'}, {en:'SEVEN', han:'七', pin:'qī'}, {en:'NINE', han:'九', pin:'jiǔ'}, {en:'TEN', han:'十', pin:'shí'},
+  {en:'ELEVEN', han:'十一', pin:'shí yī'}, {en:'TWELVE', han:'十二', pin:'shí èr'}, {en:'HUNDRED', han:'百', pin:'bǎi'}, {en:'THOUSAND', han:'千', pin:'qiān'},
+  {en:'HALF', han:'半', pin:'bàn'}, {en:'DOUBLE', han:'双', pin:'shuāng'}, {en:'FIRST', han:'首', pin:'shǒu'}, {en:'PAIR', han:'对', pin:'duì'},
+  {en:'MANY', han:'多', pin:'duō'}, {en:'FEW', han:'少', pin:'shǎo'}, {en:'FATHER', han:'父', pin:'fù'}, {en:'MOTHER', han:'母', pin:'mǔ'},
+  {en:'DAD', han:'爸', pin:'bà'}, {en:'MOM', han:'妈', pin:'mā'}, {en:'BROTHER', han:'哥', pin:'gē'}, {en:'GRANDPA', han:'爷', pin:'yé'},
+  {en:'GRANDMA', han:'姥', pin:'lǎo'}, {en:'UNCLE', han:'叔', pin:'shū'}, {en:'AUNT', han:'姨', pin:'yí'}, {en:'COUSIN', han:'表', pin:'biǎo'},
+  {en:'DAUGHTER', han:'女', pin:'nǚ'}, {en:'BABY', han:'宝宝', pin:'bǎo bao'}, {en:'BOY', han:'男', pin:'nán'}, {en:'GIRL', han:'姑娘', pin:'gū niang'},
+  {en:'PEOPLE', han:'人', pin:'rén'}, {en:'TEACHER', han:'师', pin:'shī'}, {en:'STUDENT', han:'生', pin:'shēng'}, {en:'DOCTOR', han:'医', pin:'yī'},
+  {en:'NURSE', han:'护', pin:'hù'}, {en:'FARMER', han:'农', pin:'nóng'}, {en:'POLICE', han:'警', pin:'jǐng'}, {en:'DRIVER', han:'司', pin:'sī'},
+  {en:'COOK', han:'厨师', pin:'chú shī'}, {en:'KING', han:'王', pin:'wáng'}, {en:'QUEEN', han:'王后', pin:'wáng hòu'}, {en:'CHILD', han:'童', pin:'tóng'},
+  {en:'MAN', han:'汉', pin:'hàn'}, {en:'WOMAN', han:'妇', pin:'fù'}, {en:'FAMILY', han:'家', pin:'jiā'}, {en:'NAME', han:'名', pin:'míng'},
+  {en:'HEAD', han:'头', pin:'tóu'}, {en:'HAIR', han:'发', pin:'fà'}, {en:'FACE', han:'脸', pin:'liǎn'}, {en:'EYE', han:'眼', pin:'yǎn'},
+  {en:'EAR', han:'耳', pin:'ěr'}, {en:'NOSE', han:'鼻', pin:'bí'}, {en:'TOOTH', han:'牙', pin:'yá'}, {en:'TONGUE', han:'舌', pin:'shé'},
+  {en:'NECK', han:'颈', pin:'jǐng'}, {en:'SHOULDER', han:'肩', pin:'jiān'}, {en:'ARM', han:'臂', pin:'bì'}, {en:'FINGER', han:'指', pin:'zhǐ'},
+  {en:'LEG', han:'腿', pin:'tuǐ'}, {en:'FOOT', han:'脚', pin:'jiǎo'}, {en:'KNEE', han:'膝', pin:'xī'}, {en:'BACK', han:'背', pin:'bèi'},
+  {en:'BLOOD', han:'血', pin:'xuè'}, {en:'BONE', han:'骨', pin:'gǔ'}, {en:'SKIN', han:'皮', pin:'pí'}, {en:'BRAIN', han:'脑', pin:'nǎo'},
+  {en:'STOMACH', han:'胃', pin:'wèi'}, {en:'SCHOOL', han:'校', pin:'xiào'}, {en:'CLASS', han:'班', pin:'bān'}, {en:'BOOK', han:'书', pin:'shū'},
+  {en:'PEN', han:'笔', pin:'bǐ'}, {en:'PENCIL', han:'铅笔', pin:'qiān bǐ'}, {en:'RULER', han:'尺', pin:'chǐ'}, {en:'BAG', han:'袋', pin:'dài'},
+  {en:'DESK', han:'桌', pin:'zhuō'}, {en:'CHAIR', han:'椅', pin:'yǐ'}, {en:'BOARD', han:'板', pin:'bǎn'}, {en:'CHALK', han:'粉笔', pin:'fěn bǐ'},
+  {en:'INK', han:'墨', pin:'mò'}, {en:'MAP', han:'图', pin:'tú'}, {en:'PAGE', han:'页', pin:'yè'}, {en:'WORD', han:'词', pin:'cí'},
+  {en:'LETTER', han:'字', pin:'zì'}, {en:'MATH', han:'算', pin:'suàn'}, {en:'MUSIC', han:'乐', pin:'yuè'}, {en:'ART', han:'画', pin:'huà'},
+  {en:'SCIENCE', han:'科', pin:'kē'}, {en:'ENGLISH', han:'英语', pin:'yīng yǔ'}, {en:'STORY', han:'故事', pin:'gù shi'}, {en:'SONG', han:'歌', pin:'gē'},
+  {en:'GAME', han:'戏', pin:'xì'}, {en:'TEST', han:'考', pin:'kǎo'}, {en:'HOMEWORK', han:'作业', pin:'zuò yè'}, {en:'QUESTION', han:'问', pin:'wèn'},
+  {en:'ANSWER', han:'答', pin:'dá'}, {en:'IDEA', han:'主意', pin:'zhǔ yi'}, {en:'RULE', han:'规', pin:'guī'}, {en:'GROUP', han:'组', pin:'zǔ'},
+  {en:'FLAG', han:'旗', pin:'qí'}, {en:'BELL', han:'铃', pin:'líng'}, {en:'CLOCK', han:'钟', pin:'zhōng'}, {en:'PRIZE', han:'奖', pin:'jiǎng'},
+  {en:'GRADE', han:'级', pin:'jí'}, {en:'SUN', han:'日', pin:'rì'}, {en:'MOON', han:'月', pin:'yuè'}, {en:'STAR', han:'星', pin:'xīng'},
+  {en:'SKY', han:'天', pin:'tiān'}, {en:'EARTH', han:'地', pin:'dì'}, {en:'MOUNTAIN', han:'山', pin:'shān'}, {en:'LAKE', han:'湖', pin:'hú'},
+  {en:'SEA', han:'海', pin:'hǎi'}, {en:'RAIN', han:'雨', pin:'yǔ'}, {en:'SNOW', han:'雪', pin:'xuě'}, {en:'WIND', han:'风', pin:'fēng'},
+  {en:'STORM', han:'暴', pin:'bào'}, {en:'THUNDER', han:'雷', pin:'léi'}, {en:'LIGHTNING', han:'电', pin:'diàn'}, {en:'FOG', han:'雾', pin:'wù'},
+  {en:'FROST', han:'霜', pin:'shuāng'}, {en:'FIRE', han:'火', pin:'huǒ'}, {en:'STONE', han:'石', pin:'shí'}, {en:'SAND', han:'沙', pin:'shā'},
+  {en:'MUD', han:'泥', pin:'ní'}, {en:'TREE', han:'树', pin:'shù'}, {en:'FLOWER', han:'花', pin:'huā'}, {en:'GRASS', han:'草', pin:'cǎo'},
+  {en:'SEED', han:'种', pin:'zhǒng'}, {en:'ROOT', han:'根', pin:'gēn'}, {en:'BRANCH', han:'枝', pin:'zhī'}, {en:'GARDEN', han:'园', pin:'yuán'},
+  {en:'FIELD', han:'田', pin:'tián'}, {en:'HILL', han:'坡', pin:'pō'}, {en:'ISLAND', han:'岛', pin:'dǎo'}, {en:'BEACH', han:'滩', pin:'tān'},
+  {en:'HOLE', han:'洞', pin:'dòng'}, {en:'LIGHT', han:'光', pin:'guāng'}, {en:'SHADOW', han:'影', pin:'yǐng'}, {en:'AIR', han:'气', pin:'qì'},
+  {en:'SMOKE', han:'烟', pin:'yān'}, {en:'GO', han:'去', pin:'qù'}, {en:'COME', han:'来', pin:'lái'}, {en:'RUN', han:'跑', pin:'pǎo'},
+  {en:'WALK', han:'走', pin:'zǒu'}, {en:'JUMP', han:'跳', pin:'tiào'}, {en:'FLY', han:'飞', pin:'fēi'}, {en:'CLIMB', han:'爬', pin:'pá'},
+  {en:'SIT', han:'坐', pin:'zuò'}, {en:'STAND', han:'站', pin:'zhàn'}, {en:'SLEEP', han:'睡', pin:'shuì'}, {en:'WAKE', han:'醒', pin:'xǐng'},
+  {en:'EAT', han:'吃', pin:'chī'}, {en:'BOIL', han:'煮', pin:'zhǔ'}, {en:'WASH', han:'洗', pin:'xǐ'}, {en:'BRUSH', han:'刷', pin:'shuā'},
+  {en:'WIPE', han:'擦', pin:'cā'}, {en:'OPEN', han:'开', pin:'kāi'}, {en:'CLOSE', han:'关', pin:'guān'}, {en:'PULL', han:'拉', pin:'lā'},
+  {en:'CARRY', han:'拿', pin:'ná'}, {en:'GIVE', han:'给', pin:'gěi'}, {en:'TAKE', han:'取', pin:'qǔ'}, {en:'PUT', han:'放', pin:'fàng'},
+  {en:'THROW', han:'扔', pin:'rēng'}, {en:'HOLD', han:'抱', pin:'bào'}, {en:'HIT', han:'打', pin:'dǎ'}, {en:'KICK', han:'踢', pin:'tī'},
+  {en:'TOUCH', han:'摸', pin:'mō'}, {en:'LOOK', han:'看', pin:'kàn'}, {en:'SEE', han:'见', pin:'jiàn'}, {en:'SMELL', han:'闻', pin:'wén'},
+  {en:'TASTE', han:'尝', pin:'cháng'}, {en:'SPEAK', han:'说', pin:'shuō'}, {en:'SING', han:'唱', pin:'chàng'}, {en:'DANCE', han:'舞', pin:'wǔ'},
+  {en:'LAUGH', han:'笑', pin:'xiào'}, {en:'THINK', han:'想', pin:'xiǎng'}, {en:'KNOW', han:'知', pin:'zhī'}, {en:'LEARN', han:'习', pin:'xí'},
+  {en:'TEACH', han:'教', pin:'jiāo'}, {en:'HELP', han:'帮', pin:'bāng'}, {en:'WORK', han:'劳动', pin:'láo dòng'}, {en:'WIN', han:'赢', pin:'yíng'},
+  {en:'LOSE', han:'输', pin:'shū'}, {en:'FIND', han:'找', pin:'zhǎo'}, {en:'BUY', han:'买', pin:'mǎi'}, {en:'SELL', han:'卖', pin:'mài'},
+  {en:'DRAW', han:'绘', pin:'huì'}, {en:'PAINT', han:'涂', pin:'tú'}, {en:'CUT', han:'剪', pin:'jiǎn'}, {en:'PASTE', han:'贴', pin:'tiē'},
+  {en:'FOLD', han:'折', pin:'zhé'}, {en:'BUILD', han:'建', pin:'jiàn'}, {en:'WAIT', han:'等', pin:'děng'}, {en:'BEGIN', han:'始', pin:'shǐ'},
+  {en:'STOP', han:'停', pin:'tíng'}, {en:'TURN', han:'转', pin:'zhuǎn'}, {en:'MOVE', han:'动', pin:'dòng'}, {en:'FOLLOW', han:'跟', pin:'gēn'},
+  {en:'LOVE', han:'爱', pin:'ài'}, {en:'LIKE', han:'喜', pin:'xǐ'}, {en:'WANT', han:'要', pin:'yào'}, {en:'NEED', han:'需', pin:'xū'},
+  {en:'TRY', han:'试', pin:'shì'}, {en:'REST', han:'休', pin:'xiū'}, {en:'WISH', han:'愿', pin:'yuàn'}, {en:'DREAM', han:'梦', pin:'mèng'},
+  {en:'GROW', han:'生长', pin:'shēng zhǎng'}, {en:'HIDE', han:'藏', pin:'cáng'}, {en:'SHOW', han:'示', pin:'shì'}, {en:'SHARE', han:'分', pin:'fēn'},
+  {en:'CHOOSE', han:'选', pin:'xuǎn'}, {en:'CALL', han:'叫', pin:'jiào'}, {en:'SEND', han:'送', pin:'sòng'}, {en:'BRING', han:'带', pin:'dài'},
+  {en:'BORROW', han:'借', pin:'jiè'}, {en:'RETURN', han:'还', pin:'huán'}, {en:'EXIT', han:'出', pin:'chū'}, {en:'CROSS', han:'过', pin:'guò'},
+  {en:'FALL', han:'落', pin:'luò'}, {en:'FLOAT', han:'漂', pin:'piāo'}, {en:'SINK', han:'沉', pin:'chén'}, {en:'POUR', han:'倒', pin:'dào'},
+  {en:'SPLASH', han:'溅', pin:'jiàn'}, {en:'FILL', han:'满', pin:'mǎn'}, {en:'EMPTY', han:'空', pin:'kōng'}, {en:'SHINE', han:'照', pin:'zhào'},
+  {en:'BURN', han:'烧', pin:'shāo'}, {en:'BIG', han:'大', pin:'dà'}, {en:'SMALL', han:'小', pin:'xiǎo'}, {en:'LONG', han:'长', pin:'cháng'},
+  {en:'SHORT', han:'短', pin:'duǎn'}, {en:'HIGH', han:'高', pin:'gāo'}, {en:'LOW', han:'低', pin:'dī'}, {en:'NARROW', han:'窄', pin:'zhǎi'},
+  {en:'THICK', han:'厚', pin:'hòu'}, {en:'THIN', han:'薄', pin:'báo'}, {en:'HEAVY', han:'重', pin:'zhòng'}, {en:'LIGHTWEIGHT', han:'轻', pin:'qīng'},
+  {en:'SLOW', han:'慢', pin:'màn'}, {en:'HOT', han:'热', pin:'rè'}, {en:'COLD', han:'冷', pin:'lěng'}, {en:'WARM', han:'暖', pin:'nuǎn'},
+  {en:'COOL', han:'凉', pin:'liáng'}, {en:'OLD', han:'旧', pin:'jiù'}, {en:'GOOD', han:'好', pin:'hǎo'}, {en:'BAD', han:'坏', pin:'huài'},
+  {en:'HAPPY', han:'欢', pin:'huān'}, {en:'SAD', han:'悲', pin:'bēi'}, {en:'ANGRY', han:'怒', pin:'nù'}, {en:'HUNGRY', han:'饿', pin:'è'},
+  {en:'THIRSTY', han:'渴', pin:'kě'}, {en:'FULL', han:'饱', pin:'bǎo'}, {en:'CLEAN', han:'净', pin:'jìng'}, {en:'DIRTY', han:'脏', pin:'zāng'},
+  {en:'HARD', han:'难', pin:'nán'}, {en:'TRUE', han:'真', pin:'zhēn'}, {en:'FALSE', han:'假', pin:'jiǎ'}, {en:'RIGHT', han:'正', pin:'zhèng'},
+  {en:'WRONG', han:'错', pin:'cuò'}, {en:'DIFFERENT', han:'异', pin:'yì'}, {en:'BEAUTIFUL', han:'美', pin:'měi'}, {en:'UGLY', han:'丑', pin:'chǒu'},
+  {en:'CUTE', han:'萌', pin:'méng'}, {en:'QUIET', han:'安静', pin:'ān jìng'}, {en:'BRAVE', han:'勇', pin:'yǒng'}, {en:'KIND', han:'善', pin:'shàn'},
+  {en:'SMART', han:'聪', pin:'cōng'}, {en:'FUNNY', han:'趣', pin:'qù'}, {en:'BUSY', han:'忙', pin:'máng'}, {en:'FREE', han:'闲', pin:'xián'},
+  {en:'DANGER', han:'险', pin:'xiǎn'}, {en:'STRONG', han:'强', pin:'qiáng'}, {en:'WEAK', han:'弱', pin:'ruò'}, {en:'RICH', han:'富', pin:'fù'},
+  {en:'POOR', han:'穷', pin:'qióng'}, {en:'ROUND', han:'圆', pin:'yuán'}, {en:'SQUARE', han:'方', pin:'fāng'}, {en:'SHARP', han:'尖', pin:'jiān'},
+  {en:'SOFT', han:'软', pin:'ruǎn'}, {en:'SWEET', han:'甜', pin:'tián'}, {en:'BITTER', han:'苦', pin:'kǔ'}, {en:'SPICY', han:'辣', pin:'là'},
+  {en:'SALTY', han:'咸', pin:'xián'}, {en:'FRESH', han:'新鲜', pin:'xīn xiān'}, {en:'DRY', han:'干燥', pin:'gān zào'}, {en:'HOUSE', han:'房', pin:'fáng'},
+  {en:'DOOR', han:'门', pin:'mén'}, {en:'WINDOW', han:'窗', pin:'chuāng'}, {en:'WALL', han:'墙', pin:'qiáng'}, {en:'FLOOR', han:'层', pin:'céng'},
+  {en:'ROOF', han:'顶', pin:'dǐng'}, {en:'PILLOW', han:'枕', pin:'zhěn'}, {en:'QUILT', han:'被', pin:'bèi'}, {en:'TABLE', han:'台', pin:'tái'},
+  {en:'SOFA', han:'沙发', pin:'shā fā'}, {en:'LAMP', han:'灯', pin:'dēng'}, {en:'CUP', han:'杯', pin:'bēi'}, {en:'PLATE', han:'盘', pin:'pán'},
+  {en:'SPOON', han:'勺', pin:'sháo'}, {en:'FORK', han:'叉', pin:'chā'}, {en:'KNIFE', han:'刀', pin:'dāo'}, {en:'POT', han:'锅', pin:'guō'},
+  {en:'BOX', han:'箱', pin:'xiāng'}, {en:'KEY', han:'钥', pin:'yào'}, {en:'LOCK', han:'锁', pin:'suǒ'}, {en:'TOWEL', han:'毛巾', pin:'máo jīn'},
+  {en:'SOAP', han:'皂', pin:'zào'}, {en:'COMB', han:'梳', pin:'shū'}, {en:'BASKET', han:'篮', pin:'lán'}, {en:'BOTTLE', han:'瓶', pin:'píng'},
+  {en:'MONEY', han:'钱', pin:'qián'}, {en:'GIFT', han:'礼', pin:'lǐ'}, {en:'TOY', han:'玩具', pin:'wán jù'}, {en:'BALL', han:'球', pin:'qiú'},
+  {en:'DOLL', han:'娃', pin:'wá'}, {en:'PHONE', han:'机', pin:'jī'}, {en:'COMPUTER', han:'电脑', pin:'diàn nǎo'}, {en:'TELEVISION', han:'视', pin:'shì'},
+  {en:'CAMERA', han:'相机', pin:'xiàng jī'}, {en:'FAN', han:'扇', pin:'shàn'}, {en:'UMBRELLA', han:'伞', pin:'sǎn'}, {en:'HAT', han:'帽', pin:'mào'},
+  {en:'SHIRT', han:'衣', pin:'yī'}, {en:'COAT', han:'袄', pin:'ǎo'}, {en:'DRESS', han:'裙', pin:'qún'}, {en:'SOCK', han:'袜', pin:'wà'},
+  {en:'GLOVE', han:'套', pin:'tào'}, {en:'SCARF', han:'围巾', pin:'wéi jīn'}, {en:'BUTTON', han:'扣', pin:'kòu'}, {en:'RING', han:'环', pin:'huán'},
+  {en:'CAR', han:'汽车', pin:'qì chē'}, {en:'BUS', han:'公交', pin:'gōng jiāo'}, {en:'BIKE', han:'自行车', pin:'zì xíng chē'}, {en:'TRAIN', han:'火车', pin:'huǒ chē'},
+  {en:'PLANE', han:'飞机', pin:'fēi jī'}, {en:'SHIP', han:'船', pin:'chuán'}, {en:'TAXI', han:'出租', pin:'chū zū'}, {en:'TRUCK', han:'卡', pin:'kǎ'},
+  {en:'SUBWAY', han:'地铁', pin:'dì tiě'}, {en:'ROCKET', han:'火箭', pin:'huǒ jiàn'}, {en:'BALLOON', han:'气球', pin:'qì qiú'}, {en:'ROAD', han:'路', pin:'lù'},
+  {en:'BRIDGE', han:'桥', pin:'qiáo'}, {en:'CITY', han:'城', pin:'chéng'}, {en:'TOWN', han:'镇', pin:'zhèn'}, {en:'VILLAGE', han:'村', pin:'cūn'},
+  {en:'PARK', han:'公园', pin:'gōng yuán'}, {en:'ZOO', han:'动物园', pin:'dòng wù yuán'}, {en:'MARKET', han:'市', pin:'shì'}, {en:'LIBRARY', han:'馆', pin:'guǎn'},
+  {en:'HOSPITAL', han:'院', pin:'yuàn'}, {en:'BANK', han:'行', pin:'háng'}, {en:'HOTEL', han:'旅', pin:'lǚ'}, {en:'AIRPORT', han:'港', pin:'gǎng'},
+  {en:'THEATER', han:'剧', pin:'jù'}, {en:'FARM', han:'农场', pin:'nóng chǎng'}, {en:'FACTORY', han:'厂', pin:'chǎng'}, {en:'OFFICE', han:'办', pin:'bàn'},
+  {en:'ROOM', han:'室', pin:'shì'}, {en:'KITCHEN', han:'厨房', pin:'chú fáng'}, {en:'NIGHT', han:'夜', pin:'yè'}, {en:'MORNING', han:'早', pin:'zǎo'},
+  {en:'NOON', han:'午', pin:'wǔ'}, {en:'EVENING', han:'夕', pin:'xī'}, {en:'TODAY', han:'今', pin:'jīn'}, {en:'TOMORROW', han:'明天', pin:'míng tiān'},
+  {en:'YEAR', han:'年', pin:'nián'}, {en:'MONTH', han:'月份', pin:'yuè fèn'}, {en:'WEEK', han:'周', pin:'zhōu'}, {en:'HOUR', han:'时', pin:'shí'},
+  {en:'MINUTE', han:'分钟', pin:'fēn zhōng'}, {en:'SECOND', han:'秒', pin:'miǎo'}, {en:'TIME', han:'间', pin:'jiān'}, {en:'SPRING', han:'春', pin:'chūn'},
+  {en:'SUMMER', han:'夏', pin:'xià'}, {en:'AUTUMN', han:'秋', pin:'qiū'}, {en:'WINTER', han:'冬', pin:'dōng'}, {en:'ALWAYS', han:'总', pin:'zǒng'},
+];
+
+var MODES = [
+  { font:'"Arial Rounded MT Bold","Trebuchet MS","PingFang SC","Microsoft YaHei",sans-serif',
+    color:'#0a5cab', glow:'rgba(30,140,220,.55)', scale:1.00, weight:900, style:'normal' },
+  { font:'"Kaiti SC","KaiTi","STKaiti","PingFang SC","Microsoft YaHei",serif',
+    color:'#173c8c', glow:'rgba(60,110,220,.5)',  scale:1.16, weight:700, style:'normal' },
+  { font:'"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif',
+    color:'#0a6a72', glow:'rgba(20,160,170,.45)', scale:1.02, weight:700, style:'italic' }
+];
+
+/* =========================================================
+   1.5 声音：合成音效 + 命中朗读（全部离线）
+   ========================================================= */
+var AC = null, sndMaster = null, sndOn = true, noiseBuf = null;
+
+function audioInit(){
+  if(AC){ if(AC.state === 'suspended'){ try{ AC.resume(); }catch(e){} } return; }
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!Ctx) return;
+  try{
+    AC = new Ctx();
+    sndMaster = AC.createGain();
+    sndMaster.gain.value = 0.85;
+    sndMaster.connect(AC.destination);
+    var n = Math.floor(AC.sampleRate * 0.5);
+    noiseBuf = AC.createBuffer(1, n, AC.sampleRate);
+    var d = noiseBuf.getChannelData(0);
+    for(var i=0;i<n;i++) d[i] = Math.random()*2-1;
+  }catch(e){ AC = null; }
+}
+function envGain(t, peak, dur){
+  var g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  g.connect(sndMaster);
+  return g;
+}
+function sfxShoot(){
+  if(!sndOn) return;
+  audioInit(); if(!AC) return;
+  var t = AC.currentTime;
+  var o = AC.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(780, t);
+  o.frequency.exponentialRampToValueAtTime(190, t+0.10);
+  var g = envGain(t, 0.13, 0.13);
+  o.connect(g); o.start(t); o.stop(t+0.15);
+
+  if(noiseBuf){
+    var src = AC.createBufferSource(); src.buffer = noiseBuf;
+    var bp = AC.createBiquadFilter(); bp.type='bandpass';
+    bp.frequency.setValueAtTime(1700, t);
+    bp.frequency.exponentialRampToValueAtTime(700, t+0.09);
+    bp.Q.value = 1.1;
+    var g2 = envGain(t, 0.09, 0.09);
+    src.connect(bp); bp.connect(g2); src.start(t); src.stop(t+0.10);
+  }
+}
+function sfxSplash(){
+  if(!sndOn) return;
+  audioInit(); if(!AC) return;
+  var t = AC.currentTime;
+  if(noiseBuf){
+    var src = AC.createBufferSource(); src.buffer = noiseBuf;
+    var lp = AC.createBiquadFilter(); lp.type='lowpass';
+    lp.frequency.setValueAtTime(2400, t);
+    lp.frequency.exponentialRampToValueAtTime(420, t+0.20);
+    var g = envGain(t, 0.15, 0.22);
+    src.connect(lp); lp.connect(g); src.start(t); src.stop(t+0.24);
+  }
+  var o = AC.createOscillator(); o.type='sine';
+  o.frequency.setValueAtTime(320, t);
+  o.frequency.exponentialRampToValueAtTime(110, t+0.14);
+  var g3 = envGain(t+0.01, 0.07, 0.13);
+  o.connect(g3); o.start(t); o.stop(t+0.16);
+}
+function sfxMode(){
+  if(!sndOn) return;
+  audioInit(); if(!AC) return;
+  var t = AC.currentTime;
+  [660, 990].forEach(function(f, i){
+    var o = AC.createOscillator(); o.type='triangle';
+    o.frequency.setValueAtTime(f, t + i*0.055);
+    var g = envGain(t + i*0.055, 0.09, 0.07);
+    o.connect(g); o.start(t + i*0.055); o.stop(t + i*0.055 + 0.09);
+  });
+}
+
+/* --- 朗读 --- */
+var voiceZh = null, voiceEn = null, speakCount = 0, speechOK = ('speechSynthesis' in window);
+function loadVoices(){
+  if(!speechOK) return;
+  var vs;
+  try{ vs = speechSynthesis.getVoices() || []; }catch(e){ return; }
+  for(var i=0;i<vs.length;i++){
+    var v = vs[i], lg = (v.lang||'').toLowerCase();
+    if(!voiceZh && lg.indexOf('zh') === 0) voiceZh = v;
+    if(!voiceEn && lg.indexOf('en') === 0) voiceEn = v;
+  }
+}
+if(speechOK){
+  loadVoices();
+  try{ speechSynthesis.addEventListener('voiceschanged', loadVoices); }catch(e){}
+}
+function speak(text, lang){
+  if(!sndOn || !text || !speechOK) return;
+  try{
+    if(speakCount >= 2){ speechSynthesis.cancel(); speakCount = 0; }
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    var v = (lang.indexOf('zh') === 0) ? voiceZh : voiceEn;
+    if(v) u.voice = v;
+    u.rate = (lang.indexOf('zh') === 0) ? 0.92 : 0.82;
+    u.pitch = 1.04;
+    u.volume = 1;
+    speakCount++;
+    u.onend = u.onerror = function(){ speakCount = Math.max(0, speakCount - 1); };
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function speechUnlock(){
+  if(!speechOK) return;
+  try{
+    var u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0; u.rate = 2;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* =========================================================
+   2. 状态
+   ========================================================= */
+var state = {
+  mode: 0,
+  firing: false,
+  lastShot: -1e9,
+  interval: 700,          // ms 连发间隔
+  life: 2000,             // ms 每个水球总时长
+  shots: [],
+  slot: 0,
+  bag: [],
+  kick: 0,
+  lever: 0,
+  leverTarget: 0,
+  swayX: 0, swayY: 0, swayTX: 0, swayTY: 0,
+  nozzle: {x:0, y:0},
+  switchHit: {x0:0,y0:0,x1:0,y1:0},
+  fireHit: {x0:0,y0:0,x1:0,y1:0,cx:0,cy:0},
+  hintAlpha: 1,
+  hintPulse: 0,
+  started: false,
+  hitCount: 0
+};
+
+/* =========================================================
+   3. 水枪几何（本地坐标：枪口朝 -Z，枪身原点在机身后端）
+   ========================================================= */
+var COL = {
+  cyan:   [0.20,0.76,0.95],
+  cyan2:  [0.32,0.86,0.99],
+  cyanD:  [0.14,0.58,0.78],
+  orange: [1.00,0.62,0.20],
+  orange2:[0.93,0.44,0.10],
+  navy:   [0.14,0.21,0.32],
+  navy2:  [0.20,0.29,0.42],
+  tank:   [0.60,0.89,1.00],
+  water:  [0.36,0.78,0.98]
+};
+
+var GUN = { v:[], f:[] };
+var LEVER = { v:[], f:[] };
+var HAND  = { v:[], f:[] };
+
+function addBox(m, cx,cy,cz, w,h,d, col, alpha){
+  var x0=cx-w/2, x1=cx+w/2, y0=cy-h/2, y1=cy+h/2, z0=cz-d/2, z1=cz+d/2;
+  var b = m.v.length;
+  m.v.push([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+           [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]);
+  var FACE = [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]];
+  for(var i=0;i<6;i++){
+    var f = FACE[i], o = [];
+    for(var j=0;j<4;j++) o.push(f[j]+b);
+    m.f.push({i:o, c:col, a:alpha||1});
+  }
+}
+
+function addCyl(m, cx,cy, zA,zB, rA,rB, seg, col, alpha){
+  // zA: 靠后（较大 z），zB: 靠前（较小 z）
+  var base = m.v.length, i, a;
+  for(i=0;i<seg;i++){ a=i/seg*Math.PI*2; m.v.push([cx+Math.cos(a)*rA, cy+Math.sin(a)*rA, zA]); }
+  for(i=0;i<seg;i++){ a=i/seg*Math.PI*2; m.v.push([cx+Math.cos(a)*rB, cy+Math.sin(a)*rB, zB]); }
+  var cs = m.v.length; m.v.push([cx,cy,zA]);
+  var ce = m.v.length; m.v.push([cx,cy,zB]);
+  for(i=0;i<seg;i++){
+    var j=(i+1)%seg;
+    m.f.push({i:[base+i, base+seg+i, base+seg+j, base+j], c:col, a:alpha||1});
+    m.f.push({i:[cs, base+i, base+j], c:col, a:alpha||1});
+    m.f.push({i:[ce, base+seg+j, base+seg+i], c:col, a:alpha||1});
+  }
+}
+
+function addCylY(m, cx, cy, cz, r, h, seg, col, alpha){
+  var base = m.v.length, i, a;
+  for(i=0;i<seg;i++){ a=i/seg*Math.PI*2; m.v.push([cx+Math.cos(a)*r, cy, cz+Math.sin(a)*r]); }
+  for(i=0;i<seg;i++){ a=i/seg*Math.PI*2; m.v.push([cx+Math.cos(a)*r, cy+h, cz+Math.sin(a)*r]); }
+  var cb = m.v.length; m.v.push([cx, cy, cz]);
+  var ct = m.v.length; m.v.push([cx, cy+h, cz]);
+  for(i=0;i<seg;i++){
+    var j=(i+1)%seg;
+    m.f.push({i:[base+i, base+seg+i, base+seg+j, base+j], c:col, a:alpha||1});
+    m.f.push({i:[cb, base+j, base+i], c:col, a:alpha||1});
+    m.f.push({i:[ct, base+seg+i, base+seg+j], c:col, a:alpha||1});
+  }
+}
+
+(function buildGun(){
+  var i;
+
+  /* --- 机身 --- */
+  addBox(GUN, 0, -0.020, -0.060, 0.190, 0.140, 0.460, COL.cyan);   // z -0.29..0.17
+  addBox(GUN, 0, -0.088, -0.070, 0.198, 0.036, 0.420, COL.cyanD);
+  addBox(GUN, 0, -0.020, 0.172, 0.172, 0.126, 0.030, COL.cyanD);
+
+  /* --- 顶部水箱（后半段，半透明） --- */
+  addCylY(GUN, 0, 0.046, 0.040, 0.074, 0.112, 20, COL.tank, 0.55);
+  addCylY(GUN, 0, 0.048, 0.040, 0.060, 0.090, 20, COL.water, 0.92);
+  addCylY(GUN, 0, 0.156, 0.040, 0.042, 0.022, 16, COL.tank, 0.7);
+  addCylY(GUN, 0, 0.176, 0.040, 0.036, 0.012, 16, COL.orange);
+
+  /* --- 枪管 --- */
+  addCyl(GUN, 0, 0.0, -0.29, -1.34, 0.066, 0.052, 18, COL.cyan2);
+  addCyl(GUN, 0, 0.0, -0.37, -0.28, 0.082, 0.082, 18, COL.cyanD);
+  addCyl(GUN, 0, 0.0, -0.60, -0.545, 0.072, 0.072, 18, COL.orange2);
+  addCyl(GUN, 0, 0.0, -0.90, -0.845, 0.070, 0.070, 18, COL.cyanD);
+  addCyl(GUN, 0, 0.0, -1.24, -1.36, 0.082, 0.072, 18, COL.orange);
+  addCyl(GUN, 0, 0.0, -1.36, -1.40, 0.056, 0.050, 18, COL.navy);
+
+  /* --- 侧面细节 --- */
+  addBox(GUN, -0.094, -0.006, -0.090, 0.014, 0.048, 0.230, COL.orange);
+  addBox(GUN, -0.096, -0.050, -0.070, 0.010, 0.030, 0.180, COL.water, 0.85);
+  addBox(GUN, 0.094, -0.006, -0.090, 0.014, 0.048, 0.230, COL.orange);
+
+  /* --- 顶部散热条 --- */
+  addBox(GUN, 0, 0.084, -1.10, 0.014, 0.044, 0.020, COL.navy2);
+  addBox(GUN, 0, 0.108, -1.10, 0.044, 0.010, 0.016, COL.orange);
+
+  addBox(GUN, 0, 0.052, -0.225, 0.070, 0.010, 0.016, COL.navy2);
+  addBox(GUN, 0, 0.052, -0.252, 0.070, 0.010, 0.016, COL.navy2);
+
+  /* --- 前握把 + 手 --- */
+  addBox(GUN, 0, -0.190, -0.64, 0.094, 0.24, 0.110, COL.navy);
+  addBox(GUN, 0, -0.062, -0.64, 0.102, 0.048, 0.120, COL.navy2);
+
+  /* --- 后握把 + 扳机 --- */
+  addBox(GUN, 0, -0.270, 0.100, 0.110, 0.300, 0.140, COL.navy);
+  addBox(GUN, 0, -0.135, -0.010, 0.044, 0.076, 0.150, COL.navy);
+  addBox(GUN, 0, -0.104, 0.040, 0.030, 0.060, 0.042, COL.orange2);
+
+  /* --- 发射按钮（机身顶部，水箱前方） --- */
+  addCylY(GUN, 0, 0.056, -0.800, 0.062, 0.020, 16, COL.navy2);
+  addCylY(GUN, 0, 0.076, -0.800, 0.046, 0.016, 16, COL.orange);
+
+  /* --- 模式旋钮（水箱顶部） --- */
+  addCylY(GUN, 0, 0.188, 0.040, 0.042, 0.008, 16, COL.navy2);
+
+  /* --- 旋钮拨杆（本地围绕 Y 轴，原点在旋钮中心） --- */
+  addBox(LEVER, 0, 0.004, -0.020, 0.020, 0.018, 0.046, COL.orange2);
+  addBox(LEVER, 0, 0.004, -0.044, 0.030, 0.022, 0.020, COL.navy);
+
+  /* --- 左手：握在前握把上 --- */
+  addBox(HAND, 0, -0.195, -0.600, 0.142, 0.152, 0.130, [0.98,0.77,0.66]);
+  for(i=0;i<3;i++){
+    addBox(HAND, 0, -0.120-i*0.052, -0.686, 0.130, 0.044, 0.076, [0.99,0.80,0.70]);
+  }
+  addBox(HAND, -0.070, -0.134, -0.626, 0.052, 0.090, 0.114, [0.98,0.76,0.65]);
+})();
+
+var SW_BOX = {cx:0, cy:0.194, cz:0.040, w:0.084, h:0.032, d:0.084};
+var FIRE_BOX = {cx:0, cy:0.086, cz:-0.800, w:0.086, h:0.050, d:0.086};
+var NOZZLE = [0, 0.0, -1.38];
+var LEVER_PIVOT = [0, 0.196, 0.040];
+
+/* 水枪摆放：枪口朝正前方（-Z），略偏画面右侧，像真枪握在手里 */
+var G = { gs:2.20, px:0.36, py:-0.74, pz:-2.35, yaw:0.14, pitch:0.060, roll:0.0 };
+var GX = G.px, GYAW = G.yaw, GS = G.gs;   // 自适应参数
+var LIGHT = (function(){ var v=[0.42,0.82,0.42], n=Math.hypot(v[0],v[1],v[2]); return [v[0]/n,v[1]/n,v[2]/n]; })();
+
+/* =========================================================
+   4. 画布尺寸
+   ========================================================= */
+function resize(){
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cvs.width = Math.round(W*DPR); cvs.height = Math.round(H*DPR);
+  cvs.style.width = W+'px'; cvs.style.height = H+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  CX = W/2; CY = H/2;
+  F = H;                                  // 焦距＝屏高，垂直视角约 53°
+  AK = clamp((W/H)*0.62, 0.58, 1.12);     // 宽高比补偿（水枪大小）
+  GX = G.px * clamp(W/(H*1.25), 0.2, 1);  // 横屏偏右、竖屏居中
+  GS = G.gs * clamp((W/H)/1.15, 1.00, 1.06);   // 窄屏整枪缩小
+  SHORT = H < 540;
+  if(SHORT) GS *= 0.72;
+  var y1 = SHORT ? 0.300 : 0.200, y2 = SHORT ? 0.560 : 0.430;
+  SLOTS[0].y = SLOTS[1].y = y1;
+  SLOTS[2].y = SLOTS[3].y = y2;
+  GYAW = G.yaw * clamp(W/(H*1.55), 0.55, 1);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function(){ setTimeout(resize, 220); });
+
+/* =========================================================
+   5. 墙面（正对镜头的瓷砖墙）
+   ========================================================= */
+function drawWall(now){
+  var g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#f8fcff');
+  g.addColorStop(0.55,'#eaf3fa');
+  g.addColorStop(1,'#d9e8f2');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+  var tw = clamp(Math.min(W,H)*0.30, 72, 210);
+  var th = tw*0.84;
+  var ox = (state.swayX*46) % tw;
+  var oy = (state.swayY*26 - th*0.35) % th;
+
+  // 瓷砖缝
+  ctx.strokeStyle = 'rgba(150,182,205,.38)';
+  ctx.lineWidth = Math.max(1.5, tw*0.018);
+  ctx.beginPath();
+  for(var x=ox-tw; x<W+tw; x+=tw){ ctx.moveTo(x,0); ctx.lineTo(x,H); }
+  for(var y=oy-th; y<H+th; y+=th){ ctx.moveTo(0,y); ctx.lineTo(W,y); }
+  ctx.stroke();
+
+  // 砖面高光 / 阴影
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  var gg = ctx.createLinearGradient(0,0,0,H);
+  gg.addColorStop(0,'rgba(255,255,255,.55)');
+  gg.addColorStop(0.5,'rgba(255,255,255,0)');
+  gg.addColorStop(1,'rgba(120,160,190,.16)');
+  ctx.fillStyle = gg; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+
+  // 顶部柔光
+  var lg = ctx.createRadialGradient(W*0.5, -H*0.15, H*0.05, W*0.5, -H*0.15, H*0.95);
+  lg.addColorStop(0,'rgba(255,255,255,.85)');
+  lg.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle = lg; ctx.fillRect(0,0,W,H);
+
+  // 四周压暗
+  var vg = ctx.createRadialGradient(W*0.5,H*0.44, Math.min(W,H)*0.30, W*0.5,H*0.5, Math.max(W,H)*0.78);
+  vg.addColorStop(0,'rgba(24,58,88,0)');
+  vg.addColorStop(1,'rgba(24,58,88,.20)');
+  ctx.fillStyle = vg; ctx.fillRect(0,0,W,H);
+}
+
+/* =========================================================
+   6. 水球 / 水花 / 墙面文字
+   ========================================================= */
+var SLOTS = [
+  {x:0.258, y:0.200},
+  {x:0.742, y:0.200},
+  {x:0.258, y:0.430},
+  {x:0.742, y:0.430}
+];
+
+function nextWord(){
+  if(!state.bag.length){
+    state.bag = WORDS.map(function(_,i){ return i; });
+    for(var i=state.bag.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=state.bag[i]; state.bag[i]=state.bag[j]; state.bag[j]=t; }
+  }
+  return WORDS[state.bag.pop()];
+}
+
+function shoot(now){
+  var w = nextWord();
+  var m = MODES[state.mode];
+  var text = state.mode===0 ? w.en : (state.mode===1 ? w.han : w.pin);
+
+  var size = Math.min(W*0.165, H*0.134) * m.scale;
+  ctx.save();
+  ctx.font = m.style+' '+m.weight+' '+size+'px '+m.font;
+  var tw = ctx.measureText(text).width;
+  ctx.restore();
+  var maxW = W*0.300;
+  if(tw > maxW) size *= maxW/tw;
+
+  var s = SLOTS[state.slot % SLOTS.length]; state.slot++;
+  var jx = rand(-W*0.012, W*0.012), jy = rand(-H*0.012, H*0.012);
+
+  var r1 = clamp(Math.min(W,H)*0.030, 13, 42);
+
+  state.shots.push({
+    t0: now,
+    sx: state.nozzle.x, sy: state.nozzle.y,
+    tx: s.x*W + jx, ty: s.y*H + jy,
+    text: text, size: size, mode: state.mode,
+    say: (state.mode === 0 ? w.en : w.han),
+    r0: r1*1.45, r1: r1,
+    rot: rand(-0.05, 0.05),
+    seed: Math.random()*1000,
+    hit: false,
+    drops: null, ring: null
+  });
+
+  state.kick = Math.min(1.6, state.kick + 1);
+  state.hintAlpha = Math.max(0, state.hintAlpha - 0.5);
+  sfxShoot();
+}
+
+function shotPhase(s, now){
+  var age = now - s.t0;           // ms
+  return {
+    age: age,
+    fly: age < 320,
+    p: clamp(age/320, 0, 1),
+    holdP: clamp((age-320)/1300, 0, 1),   // 文字呈现
+    fadeP: clamp((age-1620)/380, 0, 1)    // 淡出
+  };
+}
+
+function spawnSplash(s){
+  var n = 14, drops = [];
+  for(var i=0;i<n;i++){
+    var a = rand(-Math.PI, Math.PI), sp = rand(0.35, 1.15)*Math.min(W,H)*0.9;
+    drops.push({
+      x:s.tx, y:s.ty,
+      vx: Math.cos(a)*sp*rand(.4,1),
+      vy: Math.sin(a)*sp*rand(.4,1)-Math.min(W,H)*0.25,
+      r: rand(0.006,0.016)*Math.min(W,H),
+      life: rand(0.42,0.78), t:0
+    });
+  }
+  s.drops = drops;
+  s.ring = {r: s.r1*1.1, t:0, life:0.55};
+}
+
+function drawSplash(s, now, dt){
+  if(!s.drops) spawnSplash(s);
+  var a0 = 1 - clamp((now - s.t0 - 320)/1500, 0, 1);
+
+  // 墙面水渍
+  ctx.save();
+  ctx.globalAlpha = 0.5*a0;
+  var rad = s.r1*3.1;
+  var g = ctx.createRadialGradient(s.tx, s.ty, s.r1*0.2, s.tx, s.ty, rad);
+  g.addColorStop(0,'rgba(126,196,232,.55)');
+  g.addColorStop(0.55,'rgba(150,210,240,.28)');
+  g.addColorStop(1,'rgba(160,215,240,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.tx, s.ty, rad, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // 扩散水环
+  if(s.ring){
+    s.ring.t += dt;
+    var k = clamp(s.ring.t/s.ring.life,0,1);
+    if(k<1){
+      ctx.save();
+      ctx.globalAlpha = 0.45*(1-k);
+      ctx.strokeStyle = 'rgba(120,195,235,.95)';
+      ctx.lineWidth = Math.max(2, s.r1*0.20*(1-k));
+      ctx.beginPath(); ctx.arc(s.tx, s.ty, s.ring.r*(1+k*1.5), 0, Math.PI*2); ctx.stroke();
+      ctx.restore();
+    } else s.ring = null;
+  }
+
+  // 飞溅水滴
+  if(s.drops){
+    ctx.save();
+    for(var i=0;i<s.drops.length;i++){
+      var d = s.drops[i];
+      d.t += dt;
+      if(d.t > d.life) continue;
+      d.vy += 2200*dt;
+      d.x += d.vx*dt; d.y += d.vy*dt;
+      var k2 = 1 - d.t/d.life;
+      ctx.globalAlpha = 0.85*k2*a0;
+      ctx.fillStyle = '#8ed3f2';
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r*(0.4+k2*0.6), 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawFlying(s, ph){
+  var p = easeOut(ph.p);
+  var x = lerp(s.sx, s.tx, p);
+  var y = lerp(s.sy, s.ty, p) - Math.sin(p*Math.PI)*Math.min(W,H)*0.012;
+  var r = lerp(s.r0, s.r1, p);
+
+  // 拖尾
+  ctx.save();
+  for(var k=1;k<=4;k++){
+    var pp = easeOut(clamp(ph.p - k*0.045, 0, 1));
+    var tx2 = lerp(s.sx, s.tx, pp), ty2 = lerp(s.sy, s.ty, pp) - Math.sin(pp*Math.PI)*Math.min(W,H)*0.012;
+    var rr = lerp(s.r0, s.r1, pp)*(1-k*0.16);
+    ctx.globalAlpha = 0.30*(1-k*0.2);
+    ctx.fillStyle = '#7fd0f0';
+    ctx.beginPath(); ctx.arc(tx2, ty2, rr, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+
+  // 水球本体
+  var g = ctx.createRadialGradient(x-r*0.32, y-r*0.36, r*0.10, x, y, r*1.02);
+  g.addColorStop(0,'rgba(255,255,255,.98)');
+  g.addColorStop(0.42,'rgba(168,236,255,.92)');
+  g.addColorStop(0.82,'rgba(62,178,235,.85)');
+  g.addColorStop(1,'rgba(30,140,215,.62)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = Math.max(1, r*0.10);
+  ctx.beginPath(); ctx.arc(x, y, r*0.98, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawWord(s, ph){
+  var m = MODES[s.mode];
+  var k = ph.holdP;
+  var a = 1;
+  var sc = 1;
+  if(k < 0.24){ var q = k/0.24; a = Math.min(1,q*1.6); sc = 0.62 + 0.42*easeOutCubic(q); }
+  if(ph.fadeP > 0) a *= (1 - ph.fadeP);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(a,0,1);
+  ctx.translate(s.tx, s.ty + s.size*0.035);
+  ctx.rotate(s.rot*(1+ph.fadeP*0.4));
+  ctx.scale(sc, sc);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.lineJoin='round'; ctx.miterLimit=2;
+  ctx.font = m.style+' '+m.weight+' '+s.size+'px '+m.font;
+
+  // 外发光
+  ctx.strokeStyle = m.glow;
+  ctx.lineWidth = s.size*0.28;
+  ctx.strokeText(s.text, 0, 0);
+  // 白色描边，保证浅色墙上清晰
+  ctx.strokeStyle = 'rgba(255,255,255,.98)';
+  ctx.lineWidth = s.size*0.15;
+  ctx.strokeText(s.text, 0, 0);
+  // 字身
+  ctx.shadowColor = 'rgba(8,52,92,.28)';
+  ctx.shadowBlur = s.size*0.14;
+  ctx.shadowOffsetY = s.size*0.028;
+  ctx.fillStyle = m.color;
+  ctx.fillText(s.text, 0, 0);
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  ctx.restore();
+}
+
+/* =========================================================
+   7. 水枪渲染（手写小 3D）
+   ========================================================= */
+function drawGun(now){
+  var sway = state.swayX, swayY = state.swayY, kick = state.kick;
+  var yaw   = GYAW    + sway*0.11;
+  var pitch = G.pitch - swayY*0.06 + kick*0.055;
+  var roll  = G.roll  + sway*0.055;
+  var gs = GS;
+  var ox = GX + sway*0.035;
+  var oy = G.py - swayY*0.022 + kick*0.016 - (SHORT? 0.10 : 0);
+  var oz = G.pz + kick*0.055;
+
+  function applyRot(p){
+    p = rotX(p, pitch); p = rotY(p, yaw); p = rotZ(p, roll);
+    return [p[0]+ox, p[1]+oy, p[2]+oz];
+  }
+  function tf(l){ return applyRot([l[0]*gs, l[1]*gs, l[2]*gs]); }
+  function tfl(l){
+    var q = rotY([l[0]*gs, l[1]*gs, l[2]*gs], state.lever);
+    q[0] += LEVER_PIVOT[0]*gs; q[1] += LEVER_PIVOT[1]*gs; q[2] += LEVER_PIVOT[2]*gs;
+    return applyRot(q);
+  }
+  function pj(p){
+    var d = -p[2];
+    if(d < 0.06) return null;
+    var sx = CX + F*p[0]/d, sy = CY - F*p[1]/d;
+    return { x: CX + (sx-CX)*AK, y: H + (sy-H)*AK, d: d };
+  }
+
+  // 顶点变换
+  var i, tv1=[], pv1=[], tv2=[], pv2=[], tv3=[], pv3=[];
+  for(i=0;i<GUN.v.length;i++){ tv1[i]=tf(GUN.v[i]); pv1[i]=pj(tv1[i]); }
+  for(i=0;i<LEVER.v.length;i++){ tv2[i]=tfl(LEVER.v[i]); pv2[i]=pj(tv2[i]); }
+  for(i=0;i<HAND.v.length;i++){ tv3[i]=tf(HAND.v[i]); pv3[i]=pj(tv3[i]); }
+
+  // 自适应：把整把枪收进画面安全区（窄屏不溢出）
+  var bMinX=1e9, bMaxX=-1e9, bMinY=1e9, pvAll=[pv1,pv2,pv3];
+  for(var a1=0;a1<pvAll.length;a1++){
+    var arr0=pvAll[a1];
+    for(i=0;i<arr0.length;i++){ var q0=arr0[i]; if(!q0) continue;
+      if(q0.x<bMinX) bMinX=q0.x; if(q0.x>bMaxX) bMaxX=q0.x; if(q0.y<bMinY) bMinY=q0.y; }
+  }
+  var shiftX = 0;
+  var safeL = W*0.035, safeR = W*0.965;
+  if(bMaxX > safeR) shiftX = safeR - bMaxX;
+  if(bMinX + shiftX < safeL) shiftX = safeL - bMinX;
+  if(shiftX){
+    for(var a2=0;a2<pvAll.length;a2++){
+      var arr1=pvAll[a2];
+      for(i=0;i<arr1.length;i++){ if(arr1[i]) arr1[i].x += shiftX; }
+    }
+  }
+
+  var items = [];
+  function collect(mesh, tv, pv, bias){
+    for(var k=0;k<mesh.f.length;k++){
+      var f = mesh.f[k], idx = f.i, ok = true, dsum = 0;
+      for(var j=0;j<idx.length;j++){
+        var q = pv[idx[j]];
+        if(!q){ ok=false; break; }
+        dsum += q.d;
+      }
+      if(!ok) continue;
+      var a = tv[idx[0]], b = tv[idx[1]], c = tv[idx[2]];
+      var ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
+      var vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+      var nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      var nl = Math.hypot(nx,ny,nz) || 1; nx/=nl; ny/=nl; nz/=nl;
+      var gx=0,gy=0,gz=0;
+      for(var j2=0;j2<idx.length;j2++){ var p2=tv[idx[j2]]; gx+=p2[0]; gy+=p2[1]; gz+=p2[2]; }
+      gx/=idx.length; gy/=idx.length; gz/=idx.length;
+      if(nx*gx+ny*gy+nz*gz >= 0) continue;         // 背面剔除
+      var dl = nx*LIGHT[0]+ny*LIGHT[1]+nz*LIGHT[2];
+      if(dl<0) dl=0;
+      var lit = 0.42 + 0.72*dl;
+      var sp = Math.pow(dl, 12)*0.55;
+      var r = clamp(f.c[0]*lit + sp, 0, 1);
+      var g2 = clamp(f.c[1]*lit + sp, 0, 1);
+      var b2 = clamp(f.c[2]*lit + sp, 0, 1);
+      items.push({
+        pts: idx.map(function(ii){ return pv[ii]; }),
+        z: dsum/idx.length + (bias||0),
+        style: 'rgb('+(r*255|0)+','+(g2*255|0)+','+(b2*255|0)+')',
+        hi: 'rgb('+(clamp(r*1.10+0.05,0,1)*255|0)+','+(clamp(g2*1.10+0.05,0,1)*255|0)+','+(clamp(b2*1.10+0.05,0,1)*255|0)+')',
+        lo: 'rgb('+(clamp(r*0.86,0,1)*255|0)+','+(clamp(g2*0.86,0,1)*255|0)+','+(clamp(b2*0.86,0,1)*255|0)+')',
+        alpha: f.a
+      });
+    }
+  }
+  collect(GUN, tv1, pv1, 0);
+  collect(LEVER, tv2, pv2, -0.02);
+  collect(HAND, tv3, pv3, -0.06);
+
+  items.sort(function(a,b){ return b.z - a.z; });
+
+  var nz = pj(tf(NOZZLE));
+  if(nz){
+    state.nozzle.x = nz.x + shiftX; state.nozzle.y = nz.y;
+  }
+
+  var areaLimit = W*H*0.012;
+  for(i=0;i<items.length;i++){
+    var it = items[i], pts = it.pts;
+    ctx.globalAlpha = it.alpha;
+    var st = it.style;
+    // 大面积面片加一层渐变，弱化"方块感"
+    if(pts.length === 4){
+      var ar = 0;
+      for(var k1=0;k1<4;k1++){ var pa=pts[k1], pb=pts[(k1+1)%4]; ar += pa.x*pb.y - pb.x*pa.y; }
+      if(Math.abs(ar)*0.5 > areaLimit){
+        var gr = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[2].x, pts[2].y);
+        gr.addColorStop(0, it.hi); gr.addColorStop(1, it.lo);
+        st = gr;
+      }
+    }
+    ctx.fillStyle = st;
+    ctx.strokeStyle = it.style;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for(var j3=1;j3<pts.length;j3++) ctx.lineTo(pts[j3].x, pts[j3].y);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // 开关命中框
+  var bc = [];
+  var hw = SW_BOX.w/2, hh = SW_BOX.h/2, hd = SW_BOX.d/2;
+  for(var sx=-1; sx<=1; sx+=2) for(var sy=-1; sy<=1; sy+=2) for(var sz=-1; sz<=1; sz+=2){
+    var q2 = pj(tf([SW_BOX.cx+sx*hw, SW_BOX.cy+sy*hh, SW_BOX.cz+sz*hd]));
+    if(q2) bc.push({x:q2.x+shiftX, y:q2.y, d:q2.d});
+  }
+  if(bc.length){
+    var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for(i=0;i<bc.length;i++){ x0=Math.min(x0,bc[i].x); y0=Math.min(y0,bc[i].y); x1=Math.max(x1,bc[i].x); y1=Math.max(y1,bc[i].y); }
+    var pad = Math.min(W,H)*0.012;
+    state.switchHit = {x0:x0-pad, y0:y0-pad, x1:x1+pad, y1:y1+pad, cx:(x0+x1)/2, cy:(y0+y1)/2};
+  }
+
+  // 发射按钮命中框
+  var bc2 = [];
+  var fw = FIRE_BOX.w/2, fh = FIRE_BOX.h/2, fd = FIRE_BOX.d/2;
+  for(var fx=-1; fx<=1; fx+=2) for(var fy=-1; fy<=1; fy+=2) for(var fz=-1; fz<=1; fz+=2){
+    var q3 = pj(tf([FIRE_BOX.cx+fx*fw, FIRE_BOX.cy+fy*fh, FIRE_BOX.cz+fz*fd]));
+    if(q3) bc2.push({x:q3.x+shiftX, y:q3.y});
+  }
+  if(bc2.length){
+    var f0=1e9,g0=1e9,f1=-1e9,g1=-1e9;
+    for(i=0;i<bc2.length;i++){ f0=Math.min(f0,bc2[i].x); g0=Math.min(g0,bc2[i].y); f1=Math.max(f1,bc2[i].x); g1=Math.max(g1,bc2[i].y); }
+    var pad2 = Math.min(W,H)*0.014;
+    state.fireHit = {x0:f0-pad2, y0:g0-pad2, x1:f1+pad2, y1:g1+pad2, cx:(f0+f1)/2, cy:(g0+g1)/2};
+  }
+
+  // 提示标签
+  if(state.hintAlpha > 0.01){
+    var fs = clamp(Math.min(W,H)*0.024, 11, 22);
+    ctx.save();
+    ctx.globalAlpha = state.hintAlpha*(0.75+0.25*Math.sin(now/380));
+    ctx.font = '700 '+fs+'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    // 换模式
+    var hx = state.switchHit.cx, hy = state.switchHit.y0 - fs*1.6;
+    ctx.fillStyle = 'rgba(9,74,125,.92)';
+    ctx.fillText('换模式', hx, hy);
+    ctx.beginPath();
+    ctx.moveTo(hx - fs*0.30, hy+fs*0.62); ctx.lineTo(hx + fs*0.30, hy+fs*0.62); ctx.lineTo(hx, hy+fs*1.05);
+    ctx.closePath(); ctx.fill();
+    // 发射
+    var ex = state.fireHit.cx, ey = state.fireHit.y0 - fs*1.6;
+    ctx.fillStyle = 'rgba(196,74,10,.95)';
+    ctx.fillText('发射', ex, ey);
+    ctx.beginPath();
+    ctx.moveTo(ex - fs*0.30, ey+fs*0.62); ctx.lineTo(ex + fs*0.30, ey+fs*0.62); ctx.lineTo(ex, ey+fs*1.05);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+}
+
+/* =========================================================
+   8. 主循环
+   ========================================================= */
+var lastT = performance.now();
+
+function update(dt, now){
+  var k = 1 - Math.exp(-dt*7.5);
+  state.swayX = lerp(state.swayX, state.swayTX, k);
+  state.swayY = lerp(state.swayY, state.swayTY, k);
+  state.kick *= Math.exp(-dt*11);
+  state.lever = lerp(state.lever, state.leverTarget, 1 - Math.exp(-dt*14));
+
+  // 连发
+  if(state.firing && now - state.lastShot >= state.interval){
+    state.lastShot = now;
+    shoot(now);
+  }
+
+  // 清理过期水球
+  for(var i=state.shots.length-1;i>=0;i--){
+    var s = state.shots[i];
+    var age = now - s.t0;
+    if(age > 316 && !s.hit){
+      s.hit = true;
+      sfxSplash();
+      speak(s.say, s.mode === 0 ? 'en-US' : 'zh-CN');
+    }
+    if(age > state.life) state.shots.splice(i,1);
+  }
+}
+
+function frame(now){
+  var dt = Math.min(0.05, (now - lastT)/1000);
+  lastT = now;
+
+  update(dt, now);
+
+  drawWall(now);
+
+  // 水球 + 文字（按时间顺序：先旧后新）
+  var i, s, ph;
+  for(i=0;i<state.shots.length;i++){
+    s = state.shots[i];
+    ph = shotPhase(s, now);
+    if(!ph.fly){ drawSplash(s, now, dt); drawWord(s, ph); }
+  }
+  for(i=0;i<state.shots.length;i++){
+    s = state.shots[i];
+    ph = shotPhase(s, now);
+    if(ph.fly) drawFlying(s, ph);
+  }
+
+  drawGun(now);
+
+  requestAnimationFrame(frame);
+}
+
+/* =========================================================
+   9. 交互
+   ========================================================= */
+var modesEl = document.getElementById('modes');
+function setMode(m, silent){
+  if(m === state.mode && silent) return;
+  state.mode = m;
+  state.leverTarget = [-0.5, 0, 0.5][m];
+  var btns = modesEl.querySelectorAll('.mode');
+  for(var i=0;i<btns.length;i++){
+    btns[i].classList.toggle('is-on', +btns[i].dataset.mode === m);
+  }
+  state.kick = Math.min(1.6, state.kick + 0.5);
+  if(!silent){ state.hintAlpha = 0; sfxMode(); }
+}
+modesEl.addEventListener('click', function(e){
+  var b = e.target.closest('.mode');
+  if(!b) return;
+  setMode(+b.dataset.mode);
+});
+
+// 启动按钮：按住连发
+var fireBtn = document.getElementById('fire');
+function startFire(e){
+  if(e) e.preventDefault();
+  if(!AC){ audioInit(); speechUnlock(); }
+  var was = state.firing;
+  state.firing = true;
+  state.started = true;
+  state.hintAlpha = 0;
+  fireBtn.classList.add('pressed');
+  var t = performance.now();
+  if(!was && state.nozzle.x > 0 && t - state.lastShot > 90){
+    state.lastShot = t;
+    shoot(t);
+  }
+}
+function stopFire(){
+  state.firing = false;
+  fireBtn.classList.remove('pressed');
+}
+fireBtn.addEventListener('pointerdown', startFire);
+fireBtn.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+window.addEventListener('pointerup', stopFire);
+window.addEventListener('pointercancel', stopFire);
+window.addEventListener('blur', stopFire);
+
+// 画布：点开关换模式；点其它地方也能滋水
+cvs.addEventListener('pointerdown', function(e){
+  if(!AC){ audioInit(); speechUnlock(); }
+  var x = e.clientX, y = e.clientY, hb = state.switchHit, fb = state.fireHit;
+  if(x >= fb.x0 && x <= fb.x1 && y >= fb.y0 && y <= fb.y1){
+    state.started = true; state.hintAlpha = 0;
+    state.kick = Math.min(1.7, state.kick + 1.2);
+    state.lastShot = performance.now();
+    shoot(performance.now());
+    return;
+  }
+  if(x >= hb.x0 && x <= hb.x1 && y >= hb.y0 && y <= hb.y1){
+    setMode((state.mode+1)%3);
+    return;
+  }
+  startFire(e);
+});
+cvs.addEventListener('pointermove', function(e){
+  var hb = state.switchHit;
+  var fb2 = state.fireHit;
+  var onBtn = (e.clientX>=hb.x0 && e.clientX<=hb.x1 && e.clientY>=hb.y0 && e.clientY<=hb.y1) ||
+              (e.clientX>=fb2.x0 && e.clientX<=fb2.x1 && e.clientY>=fb2.y0 && e.clientY<=fb2.y1);
+  cvs.style.cursor = onBtn ? 'pointer' : 'crosshair';
+  // 视角轻微跟随
+  state.swayTX = clamp((e.clientX/W - 0.5)*2, -1, 1) * 0.55;
+  state.swayTY = clamp((e.clientY/H - 0.5)*2, -1, 1) * 0.55;
+});
+cvs.addEventListener('pointerleave', function(){ state.swayTX = 0; state.swayTY = 0; });
+
+// 键盘：空格发射，1/2/3 换模式
+window.addEventListener('keydown', function(e){
+  if(e.code === 'Space'){ e.preventDefault(); if(!state.firing) startFire(); }
+  else if(e.key === '1') setMode(0);
+  else if(e.key === '2') setMode(1);
+  else if(e.key === '3') setMode(2);
+});
+window.addEventListener('keyup', function(e){ if(e.code === 'Space') stopFire(); });
+
+/* 声音开关 */
+var sndBtn = document.getElementById('snd');
+sndBtn.addEventListener('click', function(){
+  sndOn = !sndOn;
+  sndBtn.textContent = sndOn ? '🔊' : '🔇';
+  sndBtn.classList.toggle('off', !sndOn);
+  if(!sndOn && speechOK){ try{ speechSynthesis.cancel(); speakCount = 0; }catch(e){} }
+  else if(sndOn){ audioInit(); sfxMode(); }
+});
+
+/* 启动 */
+resize();
+state.leverTarget = [-0.5, 0, 0.5][state.mode];
+state.lastShot = performance.now();
+requestAnimationFrame(function(t){ lastT = t; frame(t); });
+
+})();
+</script>
+</body>
+</html>
